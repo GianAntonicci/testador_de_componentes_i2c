@@ -11,25 +11,25 @@ constexpr uint8_t REG_TIME_START = 0x00;
 constexpr uint8_t REG_TEMP_MSB = 0x11;
 
 bool readRegs(uint8_t addr, uint8_t reg, uint8_t* buf, size_t len) {
-    Wire.beginTransmission(addr);
-    Wire.write(reg);
-    if (Wire.endTransmission(true) != 0) {
+    Wire1.beginTransmission(addr);
+    Wire1.write(reg);
+    if (Wire1.endTransmission(true) != 0) {
         return false;
     }
 
-    const uint8_t received = Wire.requestFrom(addr, static_cast<uint8_t>(len));
+    const uint8_t received = Wire1.requestFrom(addr, static_cast<uint8_t>(len));
     if (received != len) {
-        while (Wire.available()) {
-            Wire.read();
+        while (Wire1.available()) {
+            Wire1.read();
         }
         return false;
     }
 
     for (size_t i = 0; i < len; ++i) {
-        if (!Wire.available()) {
+        if (!Wire1.available()) {
             return false;
         }
-        buf[i] = static_cast<uint8_t>(Wire.read());
+        buf[i] = static_cast<uint8_t>(Wire1.read());
     }
     return true;
 }

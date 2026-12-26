@@ -127,30 +127,30 @@ void Ina219Tester::formatSummary(char* buf, size_t len) const {
 }
 
 bool Ina219Tester::writeReg16(uint8_t reg, uint16_t val) const {
-    Wire.beginTransmission(addr_);
-    Wire.write(reg);
-    Wire.write(static_cast<uint8_t>(val >> 8));
-    Wire.write(static_cast<uint8_t>(val & 0xFF));
-    return Wire.endTransmission(true) == 0;
+    Wire1.beginTransmission(addr_);
+    Wire1.write(reg);
+    Wire1.write(static_cast<uint8_t>(val >> 8));
+    Wire1.write(static_cast<uint8_t>(val & 0xFF));
+    return Wire1.endTransmission(true) == 0;
 }
 
 bool Ina219Tester::readReg16(uint8_t reg, uint16_t& outVal) const {
-    Wire.beginTransmission(addr_);
-    Wire.write(reg);
-    if (Wire.endTransmission(true) != 0) {
+    Wire1.beginTransmission(addr_);
+    Wire1.write(reg);
+    if (Wire1.endTransmission(true) != 0) {
         return false;
     }
 
-    const uint8_t received = Wire.requestFrom(addr_, static_cast<uint8_t>(2));
+    const uint8_t received = Wire1.requestFrom(addr_, static_cast<uint8_t>(2));
     if (received != 2) {
-        while (Wire.available()) {
-            Wire.read();
+        while (Wire1.available()) {
+            Wire1.read();
         }
         return false;
     }
 
-    const uint8_t msb = static_cast<uint8_t>(Wire.read());
-    const uint8_t lsb = static_cast<uint8_t>(Wire.read());
+    const uint8_t msb = static_cast<uint8_t>(Wire1.read());
+    const uint8_t lsb = static_cast<uint8_t>(Wire1.read());
     outVal = static_cast<uint16_t>((static_cast<uint16_t>(msb) << 8) | lsb);
     return true;
 }

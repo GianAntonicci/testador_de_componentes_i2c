@@ -5,6 +5,7 @@
 #include "log_buffer.h"
 #include "test_manager.h"
 #include "testers/ads1115_tester.h"
+#include "testers/aht20_tester.h"
 #include "testers/bh1750_tester.h"
 #include "testers/bme280_tester.h"
 #include "testers/bmp280_tester.h"
@@ -36,6 +37,7 @@ LcdPcf8574Tester lcdPcf8574Tester;
 Mpu6050Tester mpu6050Tester;
 Ds3231Tester ds3231Tester;
 Ads1115Tester ads1115Tester;
+Aht20Tester aht20Tester;
 Bh1750Tester bh1750Tester;
 Ina219Tester ina219Tester;
 Sht3xTester sht3xTester;
@@ -53,21 +55,12 @@ bool isBusShorted(BusHealth health) {
            health == BusHealth::SHORT_BOTH;
 }
 
-bool hasDeviceAt(const I2CScanResult& scan, uint8_t addr) {
-    for (uint8_t i = 0; i < scan.totalCount; ++i) {
-        if (scan.devices[i].address == addr) {
-            return true;
-        }
-    }
-    return false;
-}
-
-void tryRecoverTouch(uint32_t nowMs, const I2CScanResult& scan) {
+void tryRecoverTouch(uint32_t nowMs) {
     if (touch.isAvailable()) {
         hasAttemptedTouchRecovery = false;
         return;
     }
-    if (touch.hasAddressConflict() || isBusShorted(scan.health)) {
+    if (touch.hasAddressConflict()) {
         return;
     }
     if (hasAttemptedTouchRecovery &&
@@ -80,7 +73,7 @@ void tryRecoverTouch(uint32_t nowMs, const I2CScanResult& scan) {
         logBuffer.add(LogLevel::OK, "Touch FT6336 recuperado (0x%02X)", TOUCH_I2C_ADDR);
     } else if (touch.hasAddressConflict()) {
         logBuffer.add(LogLevel::ERR, "Conflito 0x%02X: modulo externo trava touch", TOUCH_I2C_ADDR);
-    } else if (hasDeviceAt(scan, TOUCH_I2C_ADDR)) {
+    } else {
         logBuffer.add(LogLevel::WARN, "Touch FT6336 falhou na recuperacao");
     }
 }
@@ -161,7 +154,7 @@ void handleUiAction(UiAction action, uint32_t nowMs) {
             lastScanMs = nowMs;
             const I2CScanResult& scan = i2cBus.scan();
             logScanSummary(scan, true);
-            tryRecoverTouch(nowMs, scan);
+            tryRecoverTouch(nowMs);
             testManager.onScanResult(scan, logBuffer);
             uiManager.markDirty();
             return;
@@ -197,7 +190,7 @@ void handleUiAction(UiAction action, uint32_t nowMs) {
                 healthToLogLevel(lineHealth),
                 "Re-check bus: %s",
                 I2CBus::healthToString(lineHealth));
-            if (!isBusShorted(lineHealth) && !touch.isAvailable()) {
+            if (!touch.isAvailable()) {
                 hasAttemptedTouchRecovery = true;
                 lastTouchRecoveryMs = nowMs;
                 if (touch.begin()) {
@@ -232,6 +225,7 @@ void setup() {
     testManager.registerTester(&mpu6050Tester);
     testManager.registerTester(&ds3231Tester);
     testManager.registerTester(&ads1115Tester);
+    testManager.registerTester(&aht20Tester);
     testManager.registerTester(&bh1750Tester);
     testManager.registerTester(&ina219Tester);
     testManager.registerTester(&sht3xTester);
@@ -245,16 +239,13 @@ void setup() {
         PIN_I2C_SCL,
         I2CBus::healthToString(bootHealth));
 
-    if (!isBusShorted(bootHealth)) {
-        if (touch.begin()) {
-            logBuffer.add(LogLevel::OK, "Touch FT6336 OK (0x%02X)", TOUCH_I2C_ADDR);
-        } else if (touch.hasAddressConflict()) {
-            logBuffer.add(LogLevel::ERR, "Conflito 0x%02X: modulo externo trava touch", TOUCH_I2C_ADDR);
-        } else {
-            logBuffer.add(LogLevel::WARN, "Touch FT6336 nao detectado");
-        }
+    // Touch is isolated on dedicated onboard Wire (SDA=16, SCL=15)
+    if (touch.begin()) {
+        logBuffer.add(LogLevel::OK, "Touch FT6336 OK (0x%02X)", TOUCH_I2C_ADDR);
+    } else if (touch.hasAddressConflict()) {
+        logBuffer.add(LogLevel::ERR, "Conflito 0x%02X: modulo externo trava touch", TOUCH_I2C_ADDR);
     } else {
-        logBuffer.add(LogLevel::WARN, "Touch ignorado: curto I2C");
+        logBuffer.add(LogLevel::WARN, "Touch FT6336 nao detectado");
     }
 
     const I2CScanResult& scan = i2cBus.scan();
@@ -267,21 +258,19 @@ void setup() {
 
 void loop() {
     const uint32_t now = millis();
-    if (!isBusShorted(i2cBus.lastResult().health)) {
-        TouchPoint pt{};
-        if (touch.pollTap(now, pt)) {
-            handleUiAction(uiManager.hitTest(pt.x, pt.y), now);
-        }
+    TouchPoint pt{};
+    if (touch.pollTap(now, pt)) {
+        handleUiAction(uiManager.hitTest(pt.x, pt.y), now);
     }
 
     if (now - lastScanMs >= SCAN_INTERVAL_MS) {
         lastScanMs = now;
         const I2CScanResult& scan = i2cBus.scan();
         logScanSummary(scan, false);
-        tryRecoverTouch(now, scan);
+        tryRecoverTouch(now);
         testManager.onScanResult(scan, logBuffer);
     } else if (!touch.isAvailable()) {
-        tryRecoverTouch(now, i2cBus.lastResult());
+        tryRecoverTouch(now);
     }
 
     testManager.update(now, logBuffer);

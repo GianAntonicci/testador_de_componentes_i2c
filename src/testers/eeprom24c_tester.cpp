@@ -8,8 +8,8 @@
 namespace {
 
 bool pingEeprom(uint8_t addr) {
-    Wire.beginTransmission(addr);
-    return Wire.endTransmission(true) == 0;
+    Wire1.beginTransmission(addr);
+    return Wire1.endTransmission(true) == 0;
 }
 
 }  // namespace
@@ -135,16 +135,16 @@ void Eeprom24cTester::formatSummary(char* buf, size_t len) const {
 
 bool Eeprom24cTester::readSequential4(uint8_t (&outBytes)[4]) const {
     // Pure current-address sequential read (no address write): 100% non-destructive on both 8-bit and 16-bit EEPROMs.
-    const uint8_t received = Wire.requestFrom(addr_, static_cast<uint8_t>(4));
+    const uint8_t received = Wire1.requestFrom(addr_, static_cast<uint8_t>(4));
     if (received != 4) {
-        while (Wire.available()) {
-            Wire.read();
+        while (Wire1.available()) {
+            Wire1.read();
         }
         return false;
     }
 
     for (size_t i = 0; i < 4; ++i) {
-        outBytes[i] = static_cast<uint8_t>(Wire.read());
+        outBytes[i] = static_cast<uint8_t>(Wire1.read());
     }
     return true;
 }

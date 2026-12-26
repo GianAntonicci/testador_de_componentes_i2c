@@ -34,6 +34,10 @@ bool TouchFT6336::begin() {
     lastTapMs_ = 0;
     consecutiveErrors_ = 0;
 
+    Wire.begin(PIN_TOUCH_SDA, PIN_TOUCH_SCL);
+    Wire.setClock(I2C_CLOCK_HZ);
+    Wire.setTimeOut(I2C_TIMEOUT_MS);
+
     pinMode(PIN_TOUCH_INT, INPUT_PULLUP);
     pinMode(PIN_TOUCH_RST, OUTPUT);
     digitalWrite(PIN_TOUCH_RST, LOW);

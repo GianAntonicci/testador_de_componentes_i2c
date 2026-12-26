@@ -125,22 +125,22 @@ void Bh1750Tester::formatSummary(char* buf, size_t len) const {
 }
 
 bool Bh1750Tester::sendCmd(uint8_t cmd) const {
-    Wire.beginTransmission(addr_);
-    Wire.write(cmd);
-    return Wire.endTransmission(true) == 0;
+    Wire1.beginTransmission(addr_);
+    Wire1.write(cmd);
+    return Wire1.endTransmission(true) == 0;
 }
 
 bool Bh1750Tester::readLux(float& outLux) const {
-    const uint8_t received = Wire.requestFrom(addr_, static_cast<uint8_t>(2));
+    const uint8_t received = Wire1.requestFrom(addr_, static_cast<uint8_t>(2));
     if (received != 2) {
-        while (Wire.available()) {
-            Wire.read();
+        while (Wire1.available()) {
+            Wire1.read();
         }
         return false;
     }
 
-    const uint8_t msb = static_cast<uint8_t>(Wire.read());
-    const uint8_t lsb = static_cast<uint8_t>(Wire.read());
+    const uint8_t msb = static_cast<uint8_t>(Wire1.read());
+    const uint8_t lsb = static_cast<uint8_t>(Wire1.read());
     const uint16_t raw = static_cast<uint16_t>((static_cast<uint16_t>(msb) << 8) | lsb);
     outLux = static_cast<float>(raw) / 1.2f;
     return true;

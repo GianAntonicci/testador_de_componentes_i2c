@@ -53,24 +53,24 @@ uint8_t crc8Sht3x(const uint8_t* data, size_t len) {
 }
 
 bool probeSht3xWithStop(uint8_t addr, bool sendStop) {
-    Wire.beginTransmission(addr);
-    Wire.write(0xF3);
-    Wire.write(0x2D);
-    if (Wire.endTransmission(sendStop) != I2C_ERR_OK) {
+    Wire1.beginTransmission(addr);
+    Wire1.write(0xF3);
+    Wire1.write(0x2D);
+    if (Wire1.endTransmission(sendStop) != I2C_ERR_OK) {
         return false;
     }
 
-    const uint8_t received = Wire.requestFrom(addr, static_cast<uint8_t>(3));
+    const uint8_t received = Wire1.requestFrom(addr, static_cast<uint8_t>(3));
     if (received != 3) {
-        while (Wire.available()) {
-            Wire.read();
+        while (Wire1.available()) {
+            Wire1.read();
         }
         return false;
     }
 
     uint8_t buf[3] = {0};
     for (uint8_t i = 0; i < 3; ++i) {
-        buf[i] = static_cast<uint8_t>(Wire.read());
+        buf[i] = static_cast<uint8_t>(Wire1.read());
     }
     return crc8Sht3x(buf, 2) == buf[2];
 }
@@ -111,7 +111,7 @@ BusHealth I2CBus::begin() {
 
 BusHealth I2CBus::recheckLines() {
     if (wireInitialized_) {
-        Wire.end();
+        Wire1.end();
         wireInitialized_ = false;
     }
 
@@ -186,26 +186,25 @@ bool I2CBus::readRegs(uint8_t addr, uint8_t reg, uint8_t* buf, size_t len) {
         return false;
     }
 
-    // Use STOP+START instead of repeated start to avoid glitches on shared ESP32-S3 bus.
-    Wire.beginTransmission(addr);
-    Wire.write(reg);
-    if (Wire.endTransmission(true) != I2C_ERR_OK) {
+    Wire1.beginTransmission(addr);
+    Wire1.write(reg);
+    if (Wire1.endTransmission(true) != I2C_ERR_OK) {
         return false;
     }
 
-    const uint8_t received = Wire.requestFrom(addr, static_cast<uint8_t>(len));
+    const uint8_t received = Wire1.requestFrom(addr, static_cast<uint8_t>(len));
     if (received != len) {
-        while (Wire.available()) {
-            Wire.read();
+        while (Wire1.available()) {
+            Wire1.read();
         }
         return false;
     }
 
     for (size_t i = 0; i < len; ++i) {
-        if (!Wire.available()) {
+        if (!Wire1.available()) {
             return false;
         }
-        buf[i] = static_cast<uint8_t>(Wire.read());
+        buf[i] = static_cast<uint8_t>(Wire1.read());
     }
     return true;
 }
@@ -222,8 +221,8 @@ bool I2CBus::ping(uint8_t addr, uint8_t* outErr) {
         return false;
     }
 
-    Wire.beginTransmission(addr);
-    const uint8_t err = Wire.endTransmission(true);
+    Wire1.beginTransmission(addr);
+    const uint8_t err = Wire1.endTransmission(true);
     if (outErr != nullptr) {
         *outErr = err;
     }
@@ -245,11 +244,8 @@ const I2CDeviceInfo* I2CBus::findExternal(uint8_t addr) const {
 }
 
 bool I2CBus::isOnboardAddr(uint8_t addr) {
-    for (const uint8_t onboardAddr : ONBOARD_I2C_ADDRS) {
-        if (addr == onboardAddr) {
-            return true;
-        }
-    }
+    (void)addr;
+    // External Wire1 bus is isolated from onboard touch (0x38) and audio (0x18).
     return false;
 }
 
@@ -295,9 +291,9 @@ BusHealth I2CBus::checkLinesInternal() {
 }
 
 void I2CBus::initWire() {
-    Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
-    Wire.setClock(I2C_CLOCK_HZ);
-    Wire.setTimeOut(I2C_TIMEOUT_MS);
+    Wire1.begin(PIN_I2C_SDA, PIN_I2C_SCL);
+    Wire1.setClock(I2C_CLOCK_HZ);
+    Wire1.setTimeOut(I2C_TIMEOUT_MS);
     wireInitialized_ = true;
 }
 
@@ -306,17 +302,14 @@ void I2CBus::identifyDevice(uint8_t addr, I2CDeviceInfo& info) {
     info.chipId = 0;
     info.hasChipId = false;
     info.isOnboard = isOnboardAddr(addr);
-    info.kind = info.isOnboard ? DeviceKind::ONBOARD : DeviceKind::UNKNOWN;
+    info.kind = DeviceKind::UNKNOWN;
 
     uint8_t id = 0;
 
     switch (addr) {
-        case 0x18:
-            copyName(info.name, "ES8311 Audio [INT]");
-            return;
-
         case 0x38:
-            copyName(info.name, "FT6336 Touch [INT]");
+            info.kind = DeviceKind::AHT20;
+            copyName(info.name, "AHT10/AHT20");
             return;
 
         case 0x23:

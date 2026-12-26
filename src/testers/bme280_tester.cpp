@@ -12,8 +12,8 @@ constexpr float TEMP_LOG_DELTA_C = 0.5f;
 constexpr float HUM_LOG_DELTA_PCT = 1.0f;
 
 bool pingSensor(uint8_t addr) {
-    Wire.beginTransmission(addr);
-    return Wire.endTransmission(true) == 0;
+    Wire1.beginTransmission(addr);
+    return Wire1.endTransmission(true) == 0;
 }
 
 }  // namespace
@@ -49,7 +49,7 @@ bool BME280Tester::detect(const I2CScanResult& scan, uint8_t& outAddr) const {
 bool BME280Tester::init(uint8_t addr, LogBuffer& log) {
     reset();
 
-    if (!bme_.begin(addr, &Wire)) {
+    if (!bme_.begin(addr, &Wire1)) {
         log.add(LogLevel::ERR, "BME280 init falhou @ 0x%02X", addr);
         return false;
     }

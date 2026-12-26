@@ -12,8 +12,8 @@ constexpr uint8_t BIT_EN = 0x04;
 constexpr uint8_t BIT_BL = 0x08;
 
 bool pingLcd(uint8_t addr) {
-    Wire.beginTransmission(addr);
-    return Wire.endTransmission(true) == 0;
+    Wire1.beginTransmission(addr);
+    return Wire1.endTransmission(true) == 0;
 }
 
 }  // namespace
@@ -163,9 +163,9 @@ void LcdPcf8574Tester::formatSummary(char* buf, size_t len) const {
 
 bool LcdPcf8574Tester::writeExpander(uint8_t data) const {
     const uint8_t payload = backlightOn_ ? (data | BIT_BL) : (data & ~BIT_BL);
-    Wire.beginTransmission(addr_);
-    Wire.write(payload);
-    return Wire.endTransmission(true) == 0;
+    Wire1.beginTransmission(addr_);
+    Wire1.write(payload);
+    return Wire1.endTransmission(true) == 0;
 }
 
 bool LcdPcf8574Tester::pulseEnable(uint8_t data) const {

@@ -27,6 +27,7 @@ enum class DeviceKind : uint8_t {
     BH1750,
     INA219,
     SHT3X,
+    AHT20,
     EEPROM_24C,
 };
 

@@ -10,14 +10,14 @@
 namespace {
 
 bool pingOled(uint8_t addr) {
-    Wire.beginTransmission(addr);
-    return Wire.endTransmission(true) == 0;
+    Wire1.beginTransmission(addr);
+    return Wire1.endTransmission(true) == 0;
 }
 
 }  // namespace
 
 SSD1306Tester::SSD1306Tester()
-    : display_(OLED_WIDTH, OLED_HEIGHT, &Wire, -1, I2C_CLOCK_HZ, I2C_CLOCK_HZ) {}
+    : display_(OLED_WIDTH, OLED_HEIGHT, &Wire1, -1, I2C_CLOCK_HZ, I2C_CLOCK_HZ) {}
 
 const char* SSD1306Tester::name() const {
     return "SSD1306";

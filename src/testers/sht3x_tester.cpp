@@ -173,24 +173,24 @@ void Sht3xTester::formatSummary(char* buf, size_t len) const {
 
 bool Sht3xTester::triggerMeasurement() const {
     // High repeatability, clock stretching disabled
-    Wire.beginTransmission(addr_);
-    Wire.write(0x24);
-    Wire.write(0x00);
-    return Wire.endTransmission(true) == 0;
+    Wire1.beginTransmission(addr_);
+    Wire1.write(0x24);
+    Wire1.write(0x00);
+    return Wire1.endTransmission(true) == 0;
 }
 
 bool Sht3xTester::readMeasurement(float& outTempC, float& outHum) const {
-    const uint8_t received = Wire.requestFrom(addr_, static_cast<uint8_t>(6));
+    const uint8_t received = Wire1.requestFrom(addr_, static_cast<uint8_t>(6));
     if (received != 6) {
-        while (Wire.available()) {
-            Wire.read();
+        while (Wire1.available()) {
+            Wire1.read();
         }
         return false;
     }
 
     uint8_t raw[6] = {0};
     for (uint8_t i = 0; i < 6; ++i) {
-        raw[i] = static_cast<uint8_t>(Wire.read());
+        raw[i] = static_cast<uint8_t>(Wire1.read());
     }
 
     if (crc8Sht3x(&raw[0], 2) != raw[2] || crc8Sht3x(&raw[3], 2) != raw[5]) {
