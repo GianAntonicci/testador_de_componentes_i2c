@@ -11,20 +11,30 @@ namespace {
 
 constexpr int16_t HEADER_H = 28;
 
-// Dark high-contrast RGB565 palette
-constexpr uint16_t COL_BG = 0x0841;
-constexpr uint16_t COL_HEADER = 0x10A3;
-constexpr uint16_t COL_SURFACE = 0x18E4;
-constexpr uint16_t COL_BORDER = 0x39E7;
-constexpr uint16_t COL_BTN = 0x2145;
-constexpr uint16_t COL_BTN_BORDER = 0x5AEB;
+// Pure-black background tones + function-coded RGB565 button palette
+constexpr uint16_t COL_BG = 0x0000;
+constexpr uint16_t COL_HEADER = 0x0841;
+constexpr uint16_t COL_SURFACE = 0x1082;
+constexpr uint16_t COL_BORDER = 0x3186;
+constexpr uint16_t COL_BTN = 0x18E3;
+constexpr uint16_t COL_BTN_BORDER = 0x6B4D;
 constexpr uint16_t COL_TEXT = 0xFFFF;
-constexpr uint16_t COL_MUTED = 0xAD55;
+constexpr uint16_t COL_MUTED = 0xBDF7;
 constexpr uint16_t COL_ACCENT = 0x3DFF;
 constexpr uint16_t COL_OK = 0x2668;
 constexpr uint16_t COL_WARN = 0xFD20;
 constexpr uint16_t COL_ERR = 0xF9A6;
+constexpr uint16_t COL_PURPLE = 0xC33F;
 constexpr uint16_t COL_TERM_BG = 0x0000;
+
+// Distinct button fill colors by function
+constexpr uint16_t COL_BTN_SCAN_BG = 0x0250;    // Deep blue
+constexpr uint16_t COL_BTN_TEST_BG = 0x0344;    // Deep emerald green
+constexpr uint16_t COL_BTN_LOG_BG = 0x6200;     // Deep amber/orange
+constexpr uint16_t COL_BTN_DIAG_BG = 0x4810;    // Deep purple
+constexpr uint16_t COL_BTN_UP_BG = 0x02B0;      // Deep teal
+constexpr uint16_t COL_BTN_DOWN_BG = 0x2190;    // Deep indigo
+constexpr uint16_t COL_BTN_CLEAR_BG = 0x6000;   // Deep crimson
 
 const char* screenTitle(ScreenId screen) {
     switch (screen) {
@@ -373,6 +383,7 @@ void UiManager::drawHome(
         int16_t y;
         const char* title;
         const char* subtitle;
+        uint16_t bg;
         uint16_t accent;
         UiAction action;
     };
@@ -380,22 +391,22 @@ void UiManager::drawHome(
     constexpr int16_t tileW = 145;
     constexpr int16_t tileH = 91;
     const HomeTile tiles[4] = {
-        {10, 38, "SCANNER I2C", subScanner, COL_ACCENT, UiAction::NAV_SCANNER},
-        {165, 38, "TESTES", subTests, COL_OK, UiAction::NAV_TESTS},
-        {10, 139, "SERIAL LOG", subLog, COL_WARN, UiAction::NAV_LOG},
-        {165, 139, "DIAGNOSTICO", subDiag, COL_ERR, UiAction::NAV_DIAGNOSTIC},
+        {10, 38, "SCANNER I2C", subScanner, COL_BTN_SCAN_BG, COL_ACCENT, UiAction::NAV_SCANNER},
+        {165, 38, "TESTES", subTests, COL_BTN_TEST_BG, COL_OK, UiAction::NAV_TESTS},
+        {10, 139, "SERIAL LOG", subLog, COL_BTN_LOG_BG, COL_WARN, UiAction::NAV_LOG},
+        {165, 139, "DIAGNOSTICO", subDiag, COL_BTN_DIAG_BG, COL_PURPLE, UiAction::NAV_DIAGNOSTIC},
     };
 
     for (const HomeTile& tile : tiles) {
-        tft_.fillRoundRect(tile.x, tile.y, tileW, tileH, 6, COL_SURFACE);
-        tft_.drawRoundRect(tile.x, tile.y, tileW, tileH, 6, COL_BORDER);
+        tft_.fillRoundRect(tile.x, tile.y, tileW, tileH, 6, tile.bg);
+        tft_.drawRoundRect(tile.x, tile.y, tileW, tileH, 6, tile.accent);
         tft_.fillRect(tile.x + 1, tile.y + 1, tileW - 2, 4, tile.accent);
 
         tft_.setTextDatum(MC_DATUM);
-        tft_.setTextColor(COL_TEXT, COL_SURFACE);
+        tft_.setTextColor(COL_TEXT, tile.bg);
         tft_.drawString(tile.title, tile.x + tileW / 2, tile.y + 36, 2);
 
-        tft_.setTextColor(COL_MUTED, COL_SURFACE);
+        tft_.setTextColor(COL_MUTED, tile.bg);
         tft_.drawString(tile.subtitle, tile.x + tileW / 2, tile.y + 64, 2);
         tft_.setTextDatum(TL_DATUM);
 
@@ -450,7 +461,7 @@ void UiManager::drawScanner(const I2CScanResult& scan, bool drawButtons) {
     }
 
     if (drawButtons) {
-        drawActionButton(10, 198, 300, 36, "RE-SCAN", UiAction::RESCAN, COL_BTN, COL_ACCENT);
+        drawActionButton(10, 198, 300, 36, "RE-SCAN", UiAction::RESCAN, COL_BTN_SCAN_BG, COL_ACCENT);
     }
 }
 
@@ -495,7 +506,7 @@ void UiManager::drawTests(const TestCardInfo* cards, size_t cardCount, bool draw
     }
 
     if (drawButtons) {
-        drawActionButton(10, 198, 300, 36, "TESTAR", UiAction::MANUAL_TEST, COL_BTN, COL_OK);
+        drawActionButton(10, 198, 300, 36, "TESTAR", UiAction::MANUAL_TEST, COL_BTN_TEST_BG, COL_OK);
     }
 }
 
@@ -539,9 +550,9 @@ void UiManager::drawLog(const LogBuffer& log, bool drawButtons) {
     }
 
     if (drawButtons) {
-        drawActionButton(8, 200, 96, 34, "SUBIR", UiAction::LOG_UP, COL_BTN, COL_BTN_BORDER);
-        drawActionButton(112, 200, 96, 34, "DESCER", UiAction::LOG_DOWN, COL_BTN, COL_BTN_BORDER);
-        drawActionButton(216, 200, 96, 34, "LIMPAR", UiAction::LOG_CLEAR, COL_BTN, COL_ERR);
+        drawActionButton(8, 200, 96, 34, "SUBIR", UiAction::LOG_UP, COL_BTN_UP_BG, COL_ACCENT);
+        drawActionButton(112, 200, 96, 34, "DESCER", UiAction::LOG_DOWN, COL_BTN_DOWN_BG, COL_PURPLE);
+        drawActionButton(216, 200, 96, 34, "LIMPAR", UiAction::LOG_CLEAR, COL_BTN_CLEAR_BG, COL_ERR);
     }
 }
 
@@ -592,7 +603,7 @@ void UiManager::drawDiagnostic(const I2CScanResult& scan, bool drawButtons) {
     tft_.drawString(line, panelX + 12, y, 2);
 
     if (drawButtons) {
-        drawActionButton(10, 198, 300, 36, "RE-CHECK", UiAction::RECHECK_BUS, COL_BTN, COL_WARN);
+        drawActionButton(10, 198, 300, 36, "RE-CHECK", UiAction::RECHECK_BUS, COL_BTN_DIAG_BG, COL_PURPLE);
     }
 }
 
