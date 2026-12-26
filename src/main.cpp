@@ -3,6 +3,7 @@
 #include "board_config.h"
 #include "i2c_bus.h"
 #include "log_buffer.h"
+#include "test_manager.h"
 #include "ui_manager.h"
 
 namespace {
@@ -12,6 +13,7 @@ constexpr uint32_t SCAN_INTERVAL_MS = 2000;
 
 I2CBus i2cBus;
 LogBuffer logBuffer;
+TestManager testManager;
 UiManager uiManager;
 
 uint32_t lastScanMs = 0;
@@ -65,6 +67,12 @@ void logScanSummary(const I2CScanResult& res, bool forceLog) {
     }
 }
 
+void renderUi(const I2CScanResult& scan) {
+    TestCardInfo cards[TestManager::MAX_TESTERS];
+    const size_t cardCount = testManager.collectCards(cards, TestManager::MAX_TESTERS);
+    uiManager.renderIfNeeded(scan, logBuffer, cards, cardCount);
+}
+
 }  // namespace
 
 void setup() {
@@ -83,7 +91,8 @@ void setup() {
 
     const I2CScanResult& scan = i2cBus.scan();
     logScanSummary(scan, true);
-    uiManager.renderIfNeeded(scan, logBuffer, nullptr, 0);
+    testManager.onScanResult(scan, logBuffer);
+    renderUi(scan);
 
     lastScanMs = millis();
 }
@@ -94,7 +103,9 @@ void loop() {
         lastScanMs = now;
         const I2CScanResult& scan = i2cBus.scan();
         logScanSummary(scan, false);
+        testManager.onScanResult(scan, logBuffer);
     }
 
-    uiManager.renderIfNeeded(i2cBus.lastResult(), logBuffer, nullptr, 0);
+    testManager.update(now, logBuffer);
+    renderUi(i2cBus.lastResult());
 }
