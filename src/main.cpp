@@ -4,6 +4,8 @@
 #include "i2c_bus.h"
 #include "log_buffer.h"
 #include "test_manager.h"
+#include "testers/bme280_tester.h"
+#include "testers/ssd1306_tester.h"
 #include "ui_manager.h"
 
 namespace {
@@ -15,6 +17,8 @@ I2CBus i2cBus;
 LogBuffer logBuffer;
 TestManager testManager;
 UiManager uiManager;
+SSD1306Tester ssd1306Tester;
+BME280Tester bme280Tester;
 
 uint32_t lastScanMs = 0;
 BusHealth prevHealth = BusHealth::NO_DEVICES;
@@ -81,6 +85,9 @@ void setup() {
     uiManager.begin();
     logBuffer.add(LogLevel::INFO, "CYD ESP32-S3 I2C Tester boot");
 
+    testManager.registerTester(&ssd1306Tester);
+    testManager.registerTester(&bme280Tester);
+
     const BusHealth bootHealth = i2cBus.begin();
     logBuffer.add(
         healthToLogLevel(bootHealth),
@@ -106,6 +113,6 @@ void loop() {
         testManager.onScanResult(scan, logBuffer);
     }
 
-    testManager.update(now, logBuffer);
+    testManager.update(millis(), logBuffer);
     renderUi(i2cBus.lastResult());
 }
