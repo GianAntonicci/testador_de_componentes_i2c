@@ -137,6 +137,8 @@ void UiManager::setScreen(ScreenId screen) {
     currentScreen_ = screen;
     if (screen == ScreenId::LOG) {
         logScrollOffset_ = 0;
+    } else if (screen == ScreenId::TESTS) {
+        testsPage_ = 0;
     }
     dirty_ = true;
     fullRedraw_ = true;
@@ -172,6 +174,12 @@ void UiManager::renderIfNeeded(
     const bool touchChanged =
         (touchStatus.available != lastTouchAvailable_) ||
         (touchStatus.errorCount != lastTouchErrors_);
+
+    const bool testsLayoutChanged =
+        (currentScreen_ == ScreenId::TESTS) && ((cardCount > TESTS_PER_PAGE) != testsPagedMode_);
+    if (testsLayoutChanged) {
+        fullRedraw_ = true;
+    }
 
     bool bodyNeedsRedraw = dirty_ || fullRedraw_;
     if (!bodyNeedsRedraw) {
@@ -274,6 +282,22 @@ void UiManager::scrollLog(int8_t delta, size_t totalEntries) {
     }
 }
 
+void UiManager::changeTestsPage(int8_t delta, size_t totalCards) {
+    const size_t totalPages =
+        (totalCards == 0) ? 1 : ((totalCards + TESTS_PER_PAGE - 1) / TESTS_PER_PAGE);
+    int32_t nextPage = static_cast<int32_t>(testsPage_) + static_cast<int32_t>(delta);
+    if (nextPage < 0) {
+        nextPage = 0;
+    } else if (nextPage >= static_cast<int32_t>(totalPages)) {
+        nextPage = static_cast<int32_t>(totalPages - 1);
+    }
+
+    if (static_cast<size_t>(nextPage) != testsPage_) {
+        testsPage_ = static_cast<size_t>(nextPage);
+        dirty_ = true;
+    }
+}
+
 void UiManager::clearButtons() {
     buttonCount_ = 0;
 }
@@ -363,21 +387,11 @@ void UiManager::drawHome(
         std::snprintf(subScanner, sizeof(subScanner), "0 ext (%u int)", scan.totalCount);
     }
 
-    size_t readyCount = 0;
-    if (cards != nullptr) {
-        for (size_t i = 0; i < cardCount; ++i) {
-            if (cards[i].ready) {
-                ++readyCount;
-            }
-        }
-    }
     char subTests[28];
     if (cardCount > 0) {
-        std::snprintf(subTests, sizeof(subTests), "%u/%u pronto(s)",
-                      static_cast<unsigned>(readyCount),
-                      static_cast<unsigned>(cardCount));
+        std::snprintf(subTests, sizeof(subTests), "%u ativo(s)", static_cast<unsigned>(cardCount));
     } else {
-        std::snprintf(subTests, sizeof(subTests), "Nenhum modulo");
+        std::snprintf(subTests, sizeof(subTests), "Nenhum ativo");
     }
 
     char subLog[28];
@@ -492,20 +506,31 @@ void UiManager::drawTests(const TestCardInfo* cards, size_t cardCount, bool draw
 
     tft_.fillRect(0, areaY, SCREEN_WIDTH, areaH, COL_BG);
 
+    const bool paged = (cardCount > TESTS_PER_PAGE);
+    testsPagedMode_ = paged;
+
     if (cards == nullptr || cardCount == 0) {
+        testsPage_ = 0;
         tft_.setTextDatum(MC_DATUM);
         tft_.setTextColor(COL_MUTED, COL_BG);
-        tft_.drawString("Nenhum modulo testavel ativo", SCREEN_WIDTH / 2, areaY + 66, 2);
-        tft_.drawString("Conecte SSD1306 ou BME280", SCREEN_WIDTH / 2, areaY + 92, 1);
+        tft_.drawString("Nenhum modulo testavel ativo", SCREEN_WIDTH / 2, areaY + 62, 2);
+        tft_.drawString("BMP/BME, LCD, OLED, MPU, RTC, etc.", SCREEN_WIDTH / 2, areaY + 90, 1);
         tft_.setTextDatum(TL_DATUM);
     } else {
-        constexpr size_t MAX_CARDS = 3;
+        const size_t totalPages = (cardCount + TESTS_PER_PAGE - 1) / TESTS_PER_PAGE;
+        if (testsPage_ >= totalPages) {
+            testsPage_ = totalPages - 1;
+        }
+
+        const size_t startIdx = testsPage_ * TESTS_PER_PAGE;
+        const size_t remaining = cardCount - startIdx;
+        const size_t visible = (remaining > TESTS_PER_PAGE) ? TESTS_PER_PAGE : remaining;
+
         constexpr int16_t cardH = 48;
         constexpr int16_t cardGap = 5;
-        const size_t visible = (cardCount > MAX_CARDS) ? MAX_CARDS : cardCount;
 
         for (size_t i = 0; i < visible; ++i) {
-            const TestCardInfo& card = cards[i];
+            const TestCardInfo& card = cards[startIdx + i];
             const int16_t cy = areaY + 2 + static_cast<int16_t>(i) * (cardH + cardGap);
             const uint16_t statusCol = card.ready ? COL_OK : COL_WARN;
 
@@ -518,7 +543,18 @@ void UiManager::drawTests(const TestCardInfo* cards, size_t cardCount, bool draw
 
             tft_.setTextDatum(TR_DATUM);
             tft_.setTextColor(statusCol, COL_SURFACE);
-            tft_.drawString(card.ready ? "OK" : "AGUARD.", 300, cy + 8, 1);
+            if (paged) {
+                char pageTag[28];
+                std::snprintf(
+                    pageTag,
+                    sizeof(pageTag),
+                    "OK %u/%u",
+                    static_cast<unsigned>(testsPage_ + 1),
+                    static_cast<unsigned>(totalPages));
+                tft_.drawString(pageTag, 300, cy + 8, 1);
+            } else {
+                tft_.drawString(card.ready ? "OK" : "AGUARD.", 300, cy + 8, 1);
+            }
             tft_.setTextDatum(TL_DATUM);
 
             tft_.setTextColor(COL_MUTED, COL_SURFACE);
@@ -527,7 +563,13 @@ void UiManager::drawTests(const TestCardInfo* cards, size_t cardCount, bool draw
     }
 
     if (drawButtons) {
-        drawActionButton(10, 198, 300, 36, "TESTAR", UiAction::MANUAL_TEST, COL_BTN_TEST_BG, COL_OK);
+        if (paged) {
+            drawActionButton(8, 198, 86, 36, "< ANT", UiAction::TESTS_PREV, COL_BTN_UP_BG, COL_ACCENT);
+            drawActionButton(102, 198, 116, 36, "TESTAR", UiAction::MANUAL_TEST, COL_BTN_TEST_BG, COL_OK);
+            drawActionButton(226, 198, 86, 36, "PROX >", UiAction::TESTS_NEXT, COL_BTN_DOWN_BG, COL_PURPLE);
+        } else {
+            drawActionButton(10, 198, 300, 36, "TESTAR", UiAction::MANUAL_TEST, COL_BTN_TEST_BG, COL_OK);
+        }
     }
 }
 

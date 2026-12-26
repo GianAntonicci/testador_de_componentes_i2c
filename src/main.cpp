@@ -154,6 +154,12 @@ void handleUiAction(UiAction action, uint32_t nowMs) {
             }
             uiManager.markDirty();
             return;
+        case UiAction::TESTS_PREV:
+            uiManager.changeTestsPage(-1, testManager.activeCount());
+            return;
+        case UiAction::TESTS_NEXT:
+            uiManager.changeTestsPage(1, testManager.activeCount());
+            return;
         case UiAction::LOG_UP:
             uiManager.scrollLog(3, logBuffer.count());
             return;

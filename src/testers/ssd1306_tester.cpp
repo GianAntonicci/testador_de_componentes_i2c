@@ -28,7 +28,7 @@ bool SSD1306Tester::detect(const I2CScanResult& scan, uint8_t& outAddr) const {
 
     for (uint8_t i = 0; i < scan.totalCount; ++i) {
         const I2CDeviceInfo& dev = scan.devices[i];
-        if (dev.isOnboard) {
+        if (dev.isOnboard || dev.kind != DeviceKind::SSD1306) {
             continue;
         }
         if (dev.address == ADDR_PRIMARY) {

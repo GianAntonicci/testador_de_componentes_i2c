@@ -11,7 +11,7 @@
 class TestManager {
 public:
     static constexpr uint8_t kDisconnectThreshold = 3;
-    static constexpr size_t MAX_TESTERS = 8;
+    static constexpr size_t MAX_TESTERS = 16;
 
     bool registerTester(DeviceTester* tester);
     void onScanResult(const I2CScanResult& scan, LogBuffer& log);

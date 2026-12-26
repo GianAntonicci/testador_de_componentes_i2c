@@ -37,6 +37,64 @@ void copyName(char (&dst)[24], const char* src) {
     dst[sizeof(dst) - 1] = '\0';
 }
 
+uint8_t crc8Sht3x(const uint8_t* data, size_t len) {
+    uint8_t crc = 0xFF;
+    for (size_t i = 0; i < len; ++i) {
+        crc ^= data[i];
+        for (uint8_t bit = 0; bit < 8; ++bit) {
+            if ((crc & 0x80) != 0) {
+                crc = static_cast<uint8_t>((crc << 1) ^ 0x31);
+            } else {
+                crc <<= 1;
+            }
+        }
+    }
+    return crc;
+}
+
+bool probeSht3x(uint8_t addr) {
+    Wire.beginTransmission(addr);
+    Wire.write(0xF3);
+    Wire.write(0x2D);
+    if (Wire.endTransmission(true) != I2C_ERR_OK) {
+        return false;
+    }
+
+    const uint8_t received = Wire.requestFrom(addr, static_cast<uint8_t>(3));
+    if (received != 3) {
+        while (Wire.available()) {
+            Wire.read();
+        }
+        return false;
+    }
+
+    uint8_t buf[3] = {0};
+    for (uint8_t i = 0; i < 3; ++i) {
+        buf[i] = static_cast<uint8_t>(Wire.read());
+    }
+    return crc8Sht3x(buf, 2) == buf[2];
+}
+
+bool probeIna219(I2CBus& bus, uint8_t addr) {
+    uint8_t buf[2] = {0};
+    if (!bus.readRegs(addr, 0x00, buf, 2)) {
+        return false;
+    }
+    return !(buf[0] == 0xFF && buf[1] == 0xFF);
+}
+
+bool probeDs3231(I2CBus& bus, uint8_t addr) {
+    uint8_t buf[3] = {0};
+    if (!bus.readRegs(addr, 0x00, buf, 3)) {
+        return false;
+    }
+    const uint8_t secLo = buf[0] & 0x0F;
+    const uint8_t secHi = (buf[0] >> 4) & 0x07;
+    const uint8_t minLo = buf[1] & 0x0F;
+    const uint8_t minHi = (buf[1] >> 4) & 0x07;
+    return secLo <= 9 && secHi <= 5 && minLo <= 9 && minHi <= 5;
+}
+
 }  // namespace
 
 BusHealth I2CBus::begin() {
@@ -243,6 +301,7 @@ void I2CBus::identifyDevice(uint8_t addr, I2CDeviceInfo& info) {
     info.chipId = 0;
     info.hasChipId = false;
     info.isOnboard = isOnboardAddr(addr);
+    info.kind = info.isOnboard ? DeviceKind::ONBOARD : DeviceKind::UNKNOWN;
 
     uint8_t id = 0;
 
@@ -255,9 +314,98 @@ void I2CBus::identifyDevice(uint8_t addr, I2CDeviceInfo& info) {
             copyName(info.name, "FT6336 Touch [INT]");
             return;
 
+        case 0x23:
+        case 0x5C:
+            info.kind = DeviceKind::BH1750;
+            copyName(info.name, "BH1750 Lux");
+            return;
+
+        case 0x27:
+        case 0x3F:
+            info.kind = DeviceKind::PCF8574_LCD;
+            copyName(info.name, "PCF8574/LCD");
+            return;
+
         case 0x3C:
         case 0x3D:
+            info.kind = DeviceKind::SSD1306;
             copyName(info.name, "SSD1306");
+            return;
+
+        case 0x40:
+        case 0x41:
+            if (probeIna219(*this, addr)) {
+                info.kind = DeviceKind::INA219;
+                copyName(info.name, "INA219");
+            } else {
+                std::snprintf(info.name, sizeof(info.name), "Unknown 0x%02X", addr);
+            }
+            return;
+
+        case 0x44:
+        case 0x45:
+            if (probeSht3x(addr)) {
+                info.kind = DeviceKind::SHT3X;
+                copyName(info.name, "SHT3x");
+            } else if (probeIna219(*this, addr)) {
+                info.kind = DeviceKind::INA219;
+                copyName(info.name, "INA219");
+            } else {
+                std::snprintf(info.name, sizeof(info.name), "Unknown 0x%02X", addr);
+            }
+            return;
+
+        case 0x48:
+        case 0x49:
+        case 0x4A:
+        case 0x4B:
+            info.kind = DeviceKind::ADS1115;
+            copyName(info.name, "ADS1115");
+            return;
+
+        case 0x50:
+        case 0x51:
+        case 0x52:
+        case 0x53:
+        case 0x54:
+        case 0x55:
+        case 0x56:
+        case 0x57:
+            info.kind = DeviceKind::EEPROM_24C;
+            copyName(info.name, "AT24Cxx EEPROM");
+            return;
+
+        case 0x68:
+        case 0x69:
+            if (readReg(addr, REG_MPU_WHO_AM_I, id)) {
+                if (id == CHIP_ID_MPU6050) {
+                    info.hasChipId = true;
+                    info.chipId = id;
+                    info.kind = DeviceKind::MPU6050;
+                    copyName(info.name, "MPU6050");
+                    return;
+                }
+                if (id == CHIP_ID_MPU6500) {
+                    info.hasChipId = true;
+                    info.chipId = id;
+                    info.kind = DeviceKind::MPU6500;
+                    copyName(info.name, "MPU6500");
+                    return;
+                }
+                if (id == CHIP_ID_MPU9250) {
+                    info.hasChipId = true;
+                    info.chipId = id;
+                    info.kind = DeviceKind::MPU9250;
+                    copyName(info.name, "MPU9250");
+                    return;
+                }
+            }
+            if (addr == 0x68 && probeDs3231(*this, addr)) {
+                info.kind = DeviceKind::DS3231;
+                copyName(info.name, "DS3231 RTC");
+            } else {
+                std::snprintf(info.name, sizeof(info.name), "Unknown 0x%02X", addr);
+            }
             return;
 
         case 0x76:
@@ -266,8 +414,10 @@ void I2CBus::identifyDevice(uint8_t addr, I2CDeviceInfo& info) {
                 info.hasChipId = true;
                 info.chipId = id;
                 if (id == CHIP_ID_BME280) {
+                    info.kind = DeviceKind::BME280;
                     copyName(info.name, "BME280");
                 } else if (id == CHIP_ID_BMP280) {
+                    info.kind = DeviceKind::BMP280;
                     copyName(info.name, "BMP280");
                 } else {
                     copyName(info.name, "BMP/BME280?");
@@ -275,29 +425,6 @@ void I2CBus::identifyDevice(uint8_t addr, I2CDeviceInfo& info) {
             } else {
                 copyName(info.name, "BMP280/BME280");
             }
-            return;
-
-        case 0x68:
-            if (readReg(addr, REG_MPU_WHO_AM_I, id)) {
-                info.hasChipId = true;
-                info.chipId = id;
-                if (id == CHIP_ID_MPU6050 || id == CHIP_ID_MPU6500 || id == CHIP_ID_MPU9250) {
-                    copyName(info.name, "MPU6050/MPU9250");
-                } else {
-                    copyName(info.name, "DS3231/RTC");
-                }
-            } else {
-                copyName(info.name, "DS3231/RTC");
-            }
-            return;
-
-        case 0x27:
-        case 0x3F:
-            copyName(info.name, "PCF8574/LCD");
-            return;
-
-        case 0x48:
-            copyName(info.name, "ADS1115");
             return;
 
         default:

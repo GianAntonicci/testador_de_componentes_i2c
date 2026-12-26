@@ -26,6 +26,8 @@ enum class UiAction : uint8_t {
     NAV_DIAGNOSTIC,
     RESCAN,
     MANUAL_TEST,
+    TESTS_PREV,
+    TESTS_NEXT,
     LOG_UP,
     LOG_DOWN,
     LOG_CLEAR,
@@ -62,10 +64,12 @@ public:
 
     UiAction hitTest(int16_t x, int16_t y) const;
     void scrollLog(int8_t delta, size_t totalEntries);
+    void changeTestsPage(int8_t delta, size_t totalCards);
 
 private:
     static constexpr size_t MAX_BUTTONS = 8;
     static constexpr size_t LOG_VISIBLE_LINES = 10;
+    static constexpr size_t TESTS_PER_PAGE = 3;
 
     void clearButtons();
     void registerButton(int16_t x, int16_t y, int16_t w, int16_t h, UiAction action);
@@ -103,6 +107,8 @@ private:
     TouchButton buttons_[MAX_BUTTONS] = {};
     size_t buttonCount_ = 0;
     size_t logScrollOffset_ = 0;
+    size_t testsPage_ = 0;
+    bool testsPagedMode_ = false;
 
     uint32_t lastScanCount_ = 0xFFFFFFFFUL;
     BusHealth lastHealth_ = BusHealth::NO_DEVICES;

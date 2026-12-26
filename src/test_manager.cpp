@@ -150,33 +150,25 @@ size_t TestManager::collectCards(TestCardInfo* outCards, size_t maxCards) const 
     size_t written = 0;
     for (size_t i = 0; i < count_ && written < maxCards; ++i) {
         const Slot& slot = slots_[i];
-        if (slot.tester == nullptr) {
+        if (slot.tester == nullptr || !slot.tester->isReady()) {
             continue;
         }
 
         TestCardInfo& card = outCards[written++];
-        card.ready = slot.tester->isReady();
+        card.ready = true;
 
-        if (card.ready) {
-            std::snprintf(
-                card.title,
-                sizeof(card.title),
-                "%s @ 0x%02X",
-                slot.tester->name(),
-                slot.activeAddr);
-        } else {
-            std::snprintf(card.title, sizeof(card.title), "%s", slot.tester->name());
-        }
+        std::snprintf(
+            card.title,
+            sizeof(card.title),
+            "%s @ 0x%02X",
+            slot.tester->name(),
+            slot.activeAddr);
         card.title[sizeof(card.title) - 1] = '\0';
 
         card.detail[0] = '\0';
         slot.tester->formatSummary(card.detail, sizeof(card.detail));
         if (card.detail[0] == '\0') {
-            std::snprintf(
-                card.detail,
-                sizeof(card.detail),
-                "%s",
-                card.ready ? "Pronto" : "Aguardando conexao");
+            std::snprintf(card.detail, sizeof(card.detail), "Pronto");
         }
         card.detail[sizeof(card.detail) - 1] = '\0';
     }

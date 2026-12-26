@@ -27,7 +27,7 @@ bool BME280Tester::detect(const I2CScanResult& scan, uint8_t& outAddr) const {
 
     for (uint8_t i = 0; i < scan.totalCount; ++i) {
         const I2CDeviceInfo& dev = scan.devices[i];
-        if (dev.isOnboard || !dev.hasChipId || dev.chipId != CHIP_ID_BME280) {
+        if (dev.isOnboard || dev.kind != DeviceKind::BME280) {
             continue;
         }
         if (dev.address == ADDR_PRIMARY) {

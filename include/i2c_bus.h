@@ -12,11 +12,30 @@ enum class BusHealth : uint8_t {
     BUS_ERROR,
 };
 
+enum class DeviceKind : uint8_t {
+    UNKNOWN,
+    ONBOARD,
+    SSD1306,
+    BMP280,
+    BME280,
+    PCF8574_LCD,
+    MPU6050,
+    MPU6500,
+    MPU9250,
+    DS3231,
+    ADS1115,
+    BH1750,
+    INA219,
+    SHT3X,
+    EEPROM_24C,
+};
+
 struct I2CDeviceInfo {
     uint8_t address = 0;
     uint8_t chipId = 0;
     bool hasChipId = false;
     bool isOnboard = false;
+    DeviceKind kind = DeviceKind::UNKNOWN;
     char name[24] = {0};
 };
 
