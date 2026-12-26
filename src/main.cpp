@@ -5,6 +5,8 @@
 #include "log_buffer.h"
 #include "test_manager.h"
 #include "testers/bme280_tester.h"
+#include "testers/bmp280_tester.h"
+#include "testers/lcd_pcf8574_tester.h"
 #include "testers/ssd1306_tester.h"
 #include "touch_ft6336.h"
 #include "ui_manager.h"
@@ -22,6 +24,8 @@ TouchFT6336 touch;
 UiManager uiManager;
 SSD1306Tester ssd1306Tester;
 BME280Tester bme280Tester;
+BMP280Tester bmp280Tester;
+LcdPcf8574Tester lcdPcf8574Tester;
 
 uint32_t lastScanMs = 0;
 uint32_t lastTouchRecoveryMs = 0;
@@ -205,6 +209,8 @@ void setup() {
 
     testManager.registerTester(&ssd1306Tester);
     testManager.registerTester(&bme280Tester);
+    testManager.registerTester(&bmp280Tester);
+    testManager.registerTester(&lcdPcf8574Tester);
 
     const BusHealth bootHealth = i2cBus.begin();
     logBuffer.add(
