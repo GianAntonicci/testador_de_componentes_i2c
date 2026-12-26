@@ -52,11 +52,11 @@ uint8_t crc8Sht3x(const uint8_t* data, size_t len) {
     return crc;
 }
 
-bool probeSht3x(uint8_t addr) {
+bool probeSht3xWithStop(uint8_t addr, bool sendStop) {
     Wire.beginTransmission(addr);
     Wire.write(0xF3);
     Wire.write(0x2D);
-    if (Wire.endTransmission(true) != I2C_ERR_OK) {
+    if (Wire.endTransmission(sendStop) != I2C_ERR_OK) {
         return false;
     }
 
@@ -73,6 +73,11 @@ bool probeSht3x(uint8_t addr) {
         buf[i] = static_cast<uint8_t>(Wire.read());
     }
     return crc8Sht3x(buf, 2) == buf[2];
+}
+
+bool probeSht3x(uint8_t addr) {
+    // Prefer STOP+START; fall back to Repeated Start for strict SHT3x-DIS status reads.
+    return probeSht3xWithStop(addr, true) || probeSht3xWithStop(addr, false);
 }
 
 bool probeIna219(I2CBus& bus, uint8_t addr) {

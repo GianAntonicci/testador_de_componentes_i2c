@@ -4,9 +4,16 @@
 #include "i2c_bus.h"
 #include "log_buffer.h"
 #include "test_manager.h"
+#include "testers/ads1115_tester.h"
+#include "testers/bh1750_tester.h"
 #include "testers/bme280_tester.h"
 #include "testers/bmp280_tester.h"
+#include "testers/ds3231_tester.h"
+#include "testers/eeprom24c_tester.h"
+#include "testers/ina219_tester.h"
 #include "testers/lcd_pcf8574_tester.h"
+#include "testers/mpu6050_tester.h"
+#include "testers/sht3x_tester.h"
 #include "testers/ssd1306_tester.h"
 #include "touch_ft6336.h"
 #include "ui_manager.h"
@@ -26,6 +33,13 @@ SSD1306Tester ssd1306Tester;
 BME280Tester bme280Tester;
 BMP280Tester bmp280Tester;
 LcdPcf8574Tester lcdPcf8574Tester;
+Mpu6050Tester mpu6050Tester;
+Ds3231Tester ds3231Tester;
+Ads1115Tester ads1115Tester;
+Bh1750Tester bh1750Tester;
+Ina219Tester ina219Tester;
+Sht3xTester sht3xTester;
+Eeprom24cTester eeprom24cTester;
 
 uint32_t lastScanMs = 0;
 uint32_t lastTouchRecoveryMs = 0;
@@ -211,6 +225,13 @@ void setup() {
     testManager.registerTester(&bme280Tester);
     testManager.registerTester(&bmp280Tester);
     testManager.registerTester(&lcdPcf8574Tester);
+    testManager.registerTester(&mpu6050Tester);
+    testManager.registerTester(&ds3231Tester);
+    testManager.registerTester(&ads1115Tester);
+    testManager.registerTester(&bh1750Tester);
+    testManager.registerTester(&ina219Tester);
+    testManager.registerTester(&sht3xTester);
+    testManager.registerTester(&eeprom24cTester);
 
     const BusHealth bootHealth = i2cBus.begin();
     logBuffer.add(
