@@ -9,6 +9,10 @@ namespace {
 
 constexpr uint8_t REG_TD_STATUS = 0x02;
 constexpr uint8_t NUM_TOUCH_REGS = 5;
+constexpr uint8_t EVENT_FLAG_LIFT_UP = 0x01;
+constexpr uint32_t RESET_LOW_MS = 10;
+constexpr uint32_t RESET_RECOVERY_MAX_MS = 300;
+constexpr uint32_t RESET_POLL_STEP_MS = 10;
 
 int16_t clampCoord(int16_t value, uint16_t limit) {
     if (value < 0) {
@@ -31,12 +35,21 @@ bool TouchFT6336::begin() {
     pinMode(PIN_TOUCH_INT, INPUT_PULLUP);
     pinMode(PIN_TOUCH_RST, OUTPUT);
     digitalWrite(PIN_TOUCH_RST, LOW);
-    delay(5);
+    delay(RESET_LOW_MS);
     digitalWrite(PIN_TOUCH_RST, HIGH);
-    delay(10);
 
-    Wire.beginTransmission(TOUCH_I2C_ADDR);
-    available_ = (Wire.endTransmission(true) == 0);
+    const uint32_t startMs = millis();
+    while (true) {
+        Wire.beginTransmission(TOUCH_I2C_ADDR);
+        if (Wire.endTransmission(true) == 0) {
+            available_ = true;
+            break;
+        }
+        if (millis() - startMs >= RESET_RECOVERY_MAX_MS) {
+            break;
+        }
+        delay(RESET_POLL_STEP_MS);
+    }
     return available_;
 }
 
@@ -80,6 +93,12 @@ bool TouchFT6336::pollTap(uint32_t nowMs, TouchPoint& out) {
 
     const uint8_t touches = tdStatus & 0x0F;
     if (touches == 0 || touches > 2) {
+        wasPressed_ = false;
+        return false;
+    }
+
+    const uint8_t eventFlag = (xh >> 6) & 0x03;
+    if (eventFlag == EVENT_FLAG_LIFT_UP) {
         wasPressed_ = false;
         return false;
     }

@@ -25,11 +25,41 @@ BME280Tester bme280Tester;
 uint32_t lastScanMs = 0;
 BusHealth prevHealth = BusHealth::NO_DEVICES;
 uint8_t prevExternalCount = 0xFF;
+bool touchRecoveryAttempted = false;
 
 bool isBusShorted(BusHealth health) {
     return health == BusHealth::SHORT_SDA ||
            health == BusHealth::SHORT_SCL ||
            health == BusHealth::SHORT_BOTH;
+}
+
+bool hasDeviceAt(const I2CScanResult& scan, uint8_t addr) {
+    for (uint8_t i = 0; i < scan.totalCount; ++i) {
+        if (scan.devices[i].address == addr) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void tryRecoverTouch(const I2CScanResult& scan) {
+    if (touch.isAvailable()) {
+        touchRecoveryAttempted = false;
+        return;
+    }
+    if (isBusShorted(scan.health) || !hasDeviceAt(scan, TOUCH_I2C_ADDR)) {
+        touchRecoveryAttempted = false;
+        return;
+    }
+    if (touchRecoveryAttempted) {
+        return;
+    }
+    touchRecoveryAttempted = true;
+    if (touch.begin()) {
+        logBuffer.add(LogLevel::OK, "Touch FT6336 recuperado (0x%02X)", TOUCH_I2C_ADDR);
+    } else {
+        logBuffer.add(LogLevel::WARN, "Touch FT6336 falhou na recuperacao");
+    }
 }
 
 LogLevel healthToLogLevel(BusHealth health) {
@@ -108,6 +138,7 @@ void handleUiAction(UiAction action, uint32_t nowMs) {
             lastScanMs = nowMs;
             const I2CScanResult& scan = i2cBus.scan();
             logScanSummary(scan, true);
+            tryRecoverTouch(scan);
             testManager.onScanResult(scan, logBuffer);
             uiManager.markDirty();
             return;
@@ -138,7 +169,12 @@ void handleUiAction(UiAction action, uint32_t nowMs) {
                 "Re-check bus: %s",
                 I2CBus::healthToString(lineHealth));
             if (!isBusShorted(lineHealth) && !touch.isAvailable()) {
-                touch.begin();
+                touchRecoveryAttempted = true;
+                if (touch.begin()) {
+                    logBuffer.add(LogLevel::OK, "Touch FT6336 OK (0x%02X)", TOUCH_I2C_ADDR);
+                } else {
+                    logBuffer.add(LogLevel::WARN, "Touch FT6336 nao detectado");
+                }
             }
             const I2CScanResult& scan = i2cBus.scan();
             logScanSummary(scan, true);
@@ -188,15 +224,18 @@ void setup() {
 
 void loop() {
     const uint32_t now = millis();
-    TouchPoint pt{};
-    if (touch.pollTap(now, pt)) {
-        handleUiAction(uiManager.hitTest(pt.x, pt.y), now);
+    if (!isBusShorted(i2cBus.lastResult().health)) {
+        TouchPoint pt{};
+        if (touch.pollTap(now, pt)) {
+            handleUiAction(uiManager.hitTest(pt.x, pt.y), now);
+        }
     }
 
     if (now - lastScanMs >= SCAN_INTERVAL_MS) {
         lastScanMs = now;
         const I2CScanResult& scan = i2cBus.scan();
         logScanSummary(scan, false);
+        tryRecoverTouch(scan);
         testManager.onScanResult(scan, logBuffer);
     }
 

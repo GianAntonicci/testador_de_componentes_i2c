@@ -158,7 +158,7 @@ void SSD1306Tester::renderScreen() {
     display_.drawFastHLine(8, 20, OLED_WIDTH - 16, SSD1306_WHITE);
 
     display_.setTextSize(2);
-    display_.setCursor(10, 26);
+    display_.setCursor(5, 26);
     display_.print("SSD1306 OK");
 
     display_.setTextSize(1);

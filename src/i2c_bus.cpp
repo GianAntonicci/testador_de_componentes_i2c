@@ -14,6 +14,14 @@ constexpr uint8_t I2C_ADDR_MIN = 0x01;
 constexpr uint8_t I2C_ADDR_MAX = 0x7F;
 constexpr uint8_t I2C_ERR_OK = 0;
 constexpr uint8_t I2C_ERR_OTHER = 4;
+constexpr uint8_t I2C_ERR_TIMEOUT = 5;
+constexpr uint8_t MAX_CONSECUTIVE_BUS_ERRORS = 3;
+
+bool isShortHealth(BusHealth health) {
+    return health == BusHealth::SHORT_SDA ||
+           health == BusHealth::SHORT_SCL ||
+           health == BusHealth::SHORT_BOTH;
+}
 
 constexpr uint8_t REG_BMP_BME_CHIP_ID = 0xD0;
 constexpr uint8_t CHIP_ID_BMP280 = 0x58;
@@ -46,10 +54,7 @@ BusHealth I2CBus::recheckLines() {
 
     const BusHealth lineHealth = checkLinesInternal();
     initWire();
-
-    if (lineHealth != BusHealth::OK) {
-        lastResult_.health = lineHealth;
-    }
+    lastResult_.health = lineHealth;
     return lineHealth;
 }
 
@@ -59,19 +64,23 @@ const I2CScanResult& I2CBus::scan() {
     lastResult_.externalCount = 0;
     std::memset(lastResult_.devices, 0, sizeof(lastResult_.devices));
 
-    const BusHealth lineHealth = recheckLines();
-    if (lineHealth != BusHealth::OK) {
-        lastResult_.health = lineHealth;
-        return lastResult_;
+    if (!wireInitialized_ || isShortHealth(lastResult_.health)) {
+        const BusHealth lineHealth = recheckLines();
+        if (lineHealth != BusHealth::OK) {
+            lastResult_.health = lineHealth;
+            return lastResult_;
+        }
     }
 
     uint8_t scanErrors = 0;
+    uint8_t consecutiveBusErrors = 0;
 
     for (uint8_t addr = I2C_ADDR_MIN; addr <= I2C_ADDR_MAX; ++addr) {
         uint8_t err = 0;
         const bool ack = ping(addr, &err);
 
         if (ack) {
+            consecutiveBusErrors = 0;
             if (lastResult_.totalCount < I2CScanResult::MAX_DEVICES) {
                 I2CDeviceInfo& info = lastResult_.devices[lastResult_.totalCount];
                 identifyDevice(addr, info);
@@ -80,15 +89,26 @@ const I2CScanResult& I2CBus::scan() {
                     lastResult_.externalCount++;
                 }
             }
-        } else if (err == I2C_ERR_OTHER) {
+        } else if (err == I2C_ERR_OTHER || err == I2C_ERR_TIMEOUT) {
             scanErrors++;
+            consecutiveBusErrors++;
+            if (consecutiveBusErrors >= MAX_CONSECUTIVE_BUS_ERRORS) {
+                break;
+            }
+        } else {
+            consecutiveBusErrors = 0;
         }
     }
 
     lastResult_.errorCount += scanErrors;
 
     if (scanErrors > 0) {
-        lastResult_.health = BusHealth::BUS_ERROR;
+        const BusHealth lineHealth = recheckLines();
+        if (lineHealth != BusHealth::OK) {
+            lastResult_.health = lineHealth;
+        } else {
+            lastResult_.health = BusHealth::BUS_ERROR;
+        }
     } else if (lastResult_.externalCount == 0) {
         lastResult_.health = BusHealth::NO_DEVICES;
     } else {
