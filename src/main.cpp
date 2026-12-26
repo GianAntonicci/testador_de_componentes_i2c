@@ -6,6 +6,7 @@
 #include "test_manager.h"
 #include "testers/bme280_tester.h"
 #include "testers/ssd1306_tester.h"
+#include "touch_ft6336.h"
 #include "ui_manager.h"
 
 namespace {
@@ -16,6 +17,7 @@ constexpr uint32_t SCAN_INTERVAL_MS = 2000;
 I2CBus i2cBus;
 LogBuffer logBuffer;
 TestManager testManager;
+TouchFT6336 touch;
 UiManager uiManager;
 SSD1306Tester ssd1306Tester;
 BME280Tester bme280Tester;
@@ -23,6 +25,12 @@ BME280Tester bme280Tester;
 uint32_t lastScanMs = 0;
 BusHealth prevHealth = BusHealth::NO_DEVICES;
 uint8_t prevExternalCount = 0xFF;
+
+bool isBusShorted(BusHealth health) {
+    return health == BusHealth::SHORT_SDA ||
+           health == BusHealth::SHORT_SCL ||
+           health == BusHealth::SHORT_BOTH;
+}
 
 LogLevel healthToLogLevel(BusHealth health) {
     switch (health) {
@@ -77,6 +85,70 @@ void renderUi(const I2CScanResult& scan) {
     uiManager.renderIfNeeded(scan, logBuffer, cards, cardCount);
 }
 
+void handleUiAction(UiAction action, uint32_t nowMs) {
+    switch (action) {
+        case UiAction::NONE:
+            return;
+        case UiAction::NAV_HOME:
+            uiManager.setScreen(ScreenId::HOME);
+            return;
+        case UiAction::NAV_SCANNER:
+            uiManager.setScreen(ScreenId::SCANNER);
+            return;
+        case UiAction::NAV_TESTS:
+            uiManager.setScreen(ScreenId::TESTS);
+            return;
+        case UiAction::NAV_LOG:
+            uiManager.setScreen(ScreenId::LOG);
+            return;
+        case UiAction::NAV_DIAGNOSTIC:
+            uiManager.setScreen(ScreenId::DIAGNOSTIC);
+            return;
+        case UiAction::RESCAN: {
+            lastScanMs = nowMs;
+            const I2CScanResult& scan = i2cBus.scan();
+            logScanSummary(scan, true);
+            testManager.onScanResult(scan, logBuffer);
+            uiManager.markDirty();
+            return;
+        }
+        case UiAction::MANUAL_TEST:
+            if (!isBusShorted(i2cBus.lastResult().health) && testManager.activeCount() == 0) {
+                logBuffer.add(LogLevel::WARN, "Nenhum modulo pronto para testar");
+            } else {
+                testManager.runManualTests(logBuffer);
+            }
+            uiManager.markDirty();
+            return;
+        case UiAction::LOG_UP:
+            uiManager.scrollLog(3, logBuffer.count());
+            return;
+        case UiAction::LOG_DOWN:
+            uiManager.scrollLog(-3, logBuffer.count());
+            return;
+        case UiAction::LOG_CLEAR:
+            logBuffer.clear();
+            uiManager.markDirty();
+            return;
+        case UiAction::RECHECK_BUS: {
+            lastScanMs = nowMs;
+            const BusHealth lineHealth = i2cBus.recheckLines();
+            logBuffer.add(
+                healthToLogLevel(lineHealth),
+                "Re-check bus: %s",
+                I2CBus::healthToString(lineHealth));
+            if (!isBusShorted(lineHealth) && !touch.isAvailable()) {
+                touch.begin();
+            }
+            const I2CScanResult& scan = i2cBus.scan();
+            logScanSummary(scan, true);
+            testManager.onScanResult(scan, logBuffer);
+            uiManager.markDirty();
+            return;
+        }
+    }
+}
+
 }  // namespace
 
 void setup() {
@@ -96,6 +168,16 @@ void setup() {
         PIN_I2C_SCL,
         I2CBus::healthToString(bootHealth));
 
+    if (!isBusShorted(bootHealth)) {
+        if (touch.begin()) {
+            logBuffer.add(LogLevel::OK, "Touch FT6336 OK (0x%02X)", TOUCH_I2C_ADDR);
+        } else {
+            logBuffer.add(LogLevel::WARN, "Touch FT6336 nao detectado");
+        }
+    } else {
+        logBuffer.add(LogLevel::WARN, "Touch ignorado: curto I2C");
+    }
+
     const I2CScanResult& scan = i2cBus.scan();
     logScanSummary(scan, true);
     testManager.onScanResult(scan, logBuffer);
@@ -106,6 +188,11 @@ void setup() {
 
 void loop() {
     const uint32_t now = millis();
+    TouchPoint pt{};
+    if (touch.pollTap(now, pt)) {
+        handleUiAction(uiManager.hitTest(pt.x, pt.y), now);
+    }
+
     if (now - lastScanMs >= SCAN_INTERVAL_MS) {
         lastScanMs = now;
         const I2CScanResult& scan = i2cBus.scan();
@@ -113,6 +200,6 @@ void loop() {
         testManager.onScanResult(scan, logBuffer);
     }
 
-    testManager.update(millis(), logBuffer);
+    testManager.update(now, logBuffer);
     renderUi(i2cBus.lastResult());
 }
