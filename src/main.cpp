@@ -13,6 +13,7 @@ namespace {
 
 constexpr uint32_t SERIAL_BAUD = 115200;
 constexpr uint32_t SCAN_INTERVAL_MS = 2000;
+constexpr uint32_t TOUCH_RECOVERY_INTERVAL_MS = 5000;
 
 I2CBus i2cBus;
 LogBuffer logBuffer;
@@ -23,9 +24,10 @@ SSD1306Tester ssd1306Tester;
 BME280Tester bme280Tester;
 
 uint32_t lastScanMs = 0;
+uint32_t lastTouchRecoveryMs = 0;
+bool hasAttemptedTouchRecovery = false;
 BusHealth prevHealth = BusHealth::NO_DEVICES;
 uint8_t prevExternalCount = 0xFF;
-bool touchRecoveryAttempted = false;
 
 bool isBusShorted(BusHealth health) {
     return health == BusHealth::SHORT_SDA ||
@@ -42,22 +44,23 @@ bool hasDeviceAt(const I2CScanResult& scan, uint8_t addr) {
     return false;
 }
 
-void tryRecoverTouch(const I2CScanResult& scan) {
+void tryRecoverTouch(uint32_t nowMs, const I2CScanResult& scan) {
     if (touch.isAvailable()) {
-        touchRecoveryAttempted = false;
+        hasAttemptedTouchRecovery = false;
         return;
     }
-    if (isBusShorted(scan.health) || !hasDeviceAt(scan, TOUCH_I2C_ADDR)) {
-        touchRecoveryAttempted = false;
+    if (isBusShorted(scan.health)) {
         return;
     }
-    if (touchRecoveryAttempted) {
+    if (hasAttemptedTouchRecovery &&
+        static_cast<int32_t>(nowMs - lastTouchRecoveryMs) < static_cast<int32_t>(TOUCH_RECOVERY_INTERVAL_MS)) {
         return;
     }
-    touchRecoveryAttempted = true;
+    hasAttemptedTouchRecovery = true;
+    lastTouchRecoveryMs = nowMs;
     if (touch.begin()) {
         logBuffer.add(LogLevel::OK, "Touch FT6336 recuperado (0x%02X)", TOUCH_I2C_ADDR);
-    } else {
+    } else if (hasDeviceAt(scan, TOUCH_I2C_ADDR)) {
         logBuffer.add(LogLevel::WARN, "Touch FT6336 falhou na recuperacao");
     }
 }
@@ -112,7 +115,7 @@ void logScanSummary(const I2CScanResult& res, bool forceLog) {
 void renderUi(const I2CScanResult& scan) {
     TestCardInfo cards[TestManager::MAX_TESTERS];
     const size_t cardCount = testManager.collectCards(cards, TestManager::MAX_TESTERS);
-    uiManager.renderIfNeeded(scan, logBuffer, cards, cardCount);
+    uiManager.renderIfNeeded(scan, logBuffer, cards, cardCount, touch.status());
 }
 
 void handleUiAction(UiAction action, uint32_t nowMs) {
@@ -138,7 +141,7 @@ void handleUiAction(UiAction action, uint32_t nowMs) {
             lastScanMs = nowMs;
             const I2CScanResult& scan = i2cBus.scan();
             logScanSummary(scan, true);
-            tryRecoverTouch(scan);
+            tryRecoverTouch(nowMs, scan);
             testManager.onScanResult(scan, logBuffer);
             uiManager.markDirty();
             return;
@@ -169,7 +172,8 @@ void handleUiAction(UiAction action, uint32_t nowMs) {
                 "Re-check bus: %s",
                 I2CBus::healthToString(lineHealth));
             if (!isBusShorted(lineHealth) && !touch.isAvailable()) {
-                touchRecoveryAttempted = true;
+                hasAttemptedTouchRecovery = true;
+                lastTouchRecoveryMs = nowMs;
                 if (touch.begin()) {
                     logBuffer.add(LogLevel::OK, "Touch FT6336 OK (0x%02X)", TOUCH_I2C_ADDR);
                 } else {
@@ -235,8 +239,10 @@ void loop() {
         lastScanMs = now;
         const I2CScanResult& scan = i2cBus.scan();
         logScanSummary(scan, false);
-        tryRecoverTouch(scan);
+        tryRecoverTouch(now, scan);
         testManager.onScanResult(scan, logBuffer);
+    } else if (!touch.isAvailable()) {
+        tryRecoverTouch(now, i2cBus.lastResult());
     }
 
     testManager.update(now, logBuffer);

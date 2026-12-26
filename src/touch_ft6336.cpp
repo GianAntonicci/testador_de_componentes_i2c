@@ -31,6 +31,7 @@ bool TouchFT6336::begin() {
     hasTapped_ = false;
     lastPollMs_ = 0;
     lastTapMs_ = 0;
+    consecutiveErrors_ = 0;
 
     pinMode(PIN_TOUCH_INT, INPUT_PULLUP);
     pinMode(PIN_TOUCH_RST, OUTPUT);
@@ -57,6 +58,22 @@ bool TouchFT6336::isAvailable() const {
     return available_;
 }
 
+uint32_t TouchFT6336::errorCount() const {
+    return totalErrors_;
+}
+
+TouchStatus TouchFT6336::status() const {
+    return TouchStatus{available_, totalErrors_};
+}
+
+void TouchFT6336::recordReadError() {
+    ++totalErrors_;
+    ++consecutiveErrors_;
+    if (consecutiveErrors_ >= MAX_CONSECUTIVE_ERRORS) {
+        available_ = false;
+    }
+}
+
 bool TouchFT6336::pollTap(uint32_t nowMs, TouchPoint& out) {
     out.pressed = false;
     if (!available_) {
@@ -69,10 +86,12 @@ bool TouchFT6336::pollTap(uint32_t nowMs, TouchPoint& out) {
     lastPollMs_ = nowMs;
     hasPolled_ = true;
 
+    // Use STOP+START instead of repeated start for stability on shared ESP32-S3 I2C bus.
     Wire.beginTransmission(TOUCH_I2C_ADDR);
     Wire.write(REG_TD_STATUS);
-    if (Wire.endTransmission(false) != 0) {
+    if (Wire.endTransmission(true) != 0) {
         wasPressed_ = false;
+        recordReadError();
         return false;
     }
 
@@ -82,8 +101,11 @@ bool TouchFT6336::pollTap(uint32_t nowMs, TouchPoint& out) {
             Wire.read();
         }
         wasPressed_ = false;
+        recordReadError();
         return false;
     }
+
+    consecutiveErrors_ = 0;
 
     const uint8_t tdStatus = static_cast<uint8_t>(Wire.read());
     const uint8_t xh = static_cast<uint8_t>(Wire.read());

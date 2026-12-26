@@ -120,9 +120,10 @@ void UiManager::begin() {
     logScrollOffset_ = 0;
 
     const I2CScanResult emptyScan{};
+    const TouchStatus emptyTouch{};
     clearButtons();
     drawHeader(emptyScan.health, true);
-    drawHome(emptyScan, 0, nullptr, 0);
+    drawHome(emptyScan, 0, nullptr, 0, emptyTouch);
 
     // Keep dirty so the first renderIfNeeded() syncs with live state
     dirty_ = true;
@@ -153,7 +154,8 @@ void UiManager::renderIfNeeded(
     const I2CScanResult& scan,
     const LogBuffer& log,
     const TestCardInfo* cards,
-    size_t cardCount) {
+    size_t cardCount,
+    const TouchStatus& touchStatus) {
     const uint32_t cardsHash = hashCards(cards, cardCount);
 
     const bool healthChanged = (scan.health != lastHealth_);
@@ -167,16 +169,21 @@ void UiManager::renderIfNeeded(
         (scan.errorCount != lastErrorCount_);
     const bool logChanged = (log.revision() != lastLogRev_);
     const bool cardsChanged = (cardCount != lastCardCount_) || (cardsHash != lastCardsHash_);
+    const bool touchChanged =
+        (touchStatus.available != lastTouchAvailable_) ||
+        (touchStatus.errorCount != lastTouchErrors_);
 
     bool bodyNeedsRedraw = dirty_ || fullRedraw_;
     if (!bodyNeedsRedraw) {
         switch (currentScreen_) {
             case ScreenId::HOME:
-                bodyNeedsRedraw = scanChanged || logChanged || cardsChanged;
+                bodyNeedsRedraw = scanChanged || logChanged || cardsChanged || touchChanged;
                 break;
             case ScreenId::SCANNER:
-            case ScreenId::DIAGNOSTIC:
                 bodyNeedsRedraw = scanChanged;
+                break;
+            case ScreenId::DIAGNOSTIC:
+                bodyNeedsRedraw = scanChanged || touchChanged;
                 break;
             case ScreenId::TESTS:
                 bodyNeedsRedraw = cardsChanged;
@@ -203,7 +210,7 @@ void UiManager::renderIfNeeded(
         const bool rebuildButtons = fullRedraw_;
         if (currentScreen_ == ScreenId::HOME) {
             clearButtons();
-            drawHome(scan, log.count(), cards, cardCount);
+            drawHome(scan, log.count(), cards, cardCount, touchStatus);
         } else {
             switch (currentScreen_) {
                 case ScreenId::SCANNER:
@@ -216,7 +223,7 @@ void UiManager::renderIfNeeded(
                     drawLog(log, rebuildButtons);
                     break;
                 case ScreenId::DIAGNOSTIC:
-                    drawDiagnostic(scan, rebuildButtons);
+                    drawDiagnostic(scan, touchStatus, rebuildButtons);
                     break;
                 case ScreenId::HOME:
                     break;
@@ -234,6 +241,8 @@ void UiManager::renderIfNeeded(
     lastLogRev_ = log.revision();
     lastCardCount_ = cardCount;
     lastCardsHash_ = cardsHash;
+    lastTouchAvailable_ = touchStatus.available;
+    lastTouchErrors_ = touchStatus.errorCount;
     dirty_ = false;
     fullRedraw_ = false;
 }
@@ -345,7 +354,8 @@ void UiManager::drawHome(
     const I2CScanResult& scan,
     size_t logCount,
     const TestCardInfo* cards,
-    size_t cardCount) {
+    size_t cardCount,
+    const TouchStatus& touchStatus) {
     char subScanner[28];
     if (scan.externalCount > 0) {
         std::snprintf(subScanner, sizeof(subScanner), "%u ext / %u total", scan.externalCount, scan.totalCount);
@@ -374,9 +384,19 @@ void UiManager::drawHome(
     std::snprintf(subLog, sizeof(subLog), "%u evento(s)", static_cast<unsigned>(logCount));
 
     char subDiag[28];
-    std::snprintf(subDiag, sizeof(subDiag), "SDA:%c  SCL:%c",
-                  scan.sdaHigh ? 'H' : 'L',
-                  scan.sclHigh ? 'H' : 'L');
+    uint16_t subDiagColor = COL_MUTED;
+    if (!touchStatus.available) {
+        std::snprintf(
+            subDiag,
+            sizeof(subDiag),
+            "TOUCH OFF (%lu)",
+            static_cast<unsigned long>(touchStatus.errorCount));
+        subDiagColor = COL_ERR;
+    } else {
+        std::snprintf(subDiag, sizeof(subDiag), "SDA:%c  SCL:%c",
+                      scan.sdaHigh ? 'H' : 'L',
+                      scan.sclHigh ? 'H' : 'L');
+    }
 
     struct HomeTile {
         int16_t x;
@@ -385,16 +405,17 @@ void UiManager::drawHome(
         const char* subtitle;
         uint16_t bg;
         uint16_t accent;
+        uint16_t subtitleColor;
         UiAction action;
     };
 
     constexpr int16_t tileW = 145;
     constexpr int16_t tileH = 91;
     const HomeTile tiles[4] = {
-        {10, 38, "SCANNER I2C", subScanner, COL_BTN_SCAN_BG, COL_ACCENT, UiAction::NAV_SCANNER},
-        {165, 38, "TESTES", subTests, COL_BTN_TEST_BG, COL_OK, UiAction::NAV_TESTS},
-        {10, 139, "SERIAL LOG", subLog, COL_BTN_LOG_BG, COL_WARN, UiAction::NAV_LOG},
-        {165, 139, "DIAGNOSTICO", subDiag, COL_BTN_DIAG_BG, COL_PURPLE, UiAction::NAV_DIAGNOSTIC},
+        {10, 38, "SCANNER I2C", subScanner, COL_BTN_SCAN_BG, COL_ACCENT, COL_MUTED, UiAction::NAV_SCANNER},
+        {165, 38, "TESTES", subTests, COL_BTN_TEST_BG, COL_OK, COL_MUTED, UiAction::NAV_TESTS},
+        {10, 139, "SERIAL LOG", subLog, COL_BTN_LOG_BG, COL_WARN, COL_MUTED, UiAction::NAV_LOG},
+        {165, 139, "DIAGNOSTICO", subDiag, COL_BTN_DIAG_BG, COL_PURPLE, subDiagColor, UiAction::NAV_DIAGNOSTIC},
     };
 
     for (const HomeTile& tile : tiles) {
@@ -406,7 +427,7 @@ void UiManager::drawHome(
         tft_.setTextColor(COL_TEXT, tile.bg);
         tft_.drawString(tile.title, tile.x + tileW / 2, tile.y + 36, 2);
 
-        tft_.setTextColor(COL_MUTED, tile.bg);
+        tft_.setTextColor(tile.subtitleColor, tile.bg);
         tft_.drawString(tile.subtitle, tile.x + tileW / 2, tile.y + 64, 2);
         tft_.setTextDatum(TL_DATUM);
 
@@ -556,7 +577,10 @@ void UiManager::drawLog(const LogBuffer& log, bool drawButtons) {
     }
 }
 
-void UiManager::drawDiagnostic(const I2CScanResult& scan, bool drawButtons) {
+void UiManager::drawDiagnostic(
+    const I2CScanResult& scan,
+    const TouchStatus& touchStatus,
+    bool drawButtons) {
     constexpr int16_t panelX = 10;
     constexpr int16_t panelY = HEADER_H + 6;
     constexpr int16_t panelW = 300;
@@ -566,8 +590,8 @@ void UiManager::drawDiagnostic(const I2CScanResult& scan, bool drawButtons) {
     tft_.drawRoundRect(panelX, panelY, panelW, panelH, 6, COL_BORDER);
 
     char line[44];
-    int16_t y = panelY + 10;
-    constexpr int16_t step = 24;
+    int16_t y = panelY + 6;
+    constexpr int16_t step = 21;
 
     std::snprintf(line, sizeof(line), "Status: %s", I2CBus::healthToString(scan.health));
     tft_.setTextColor(COL_TEXT, COL_SURFACE);
@@ -600,6 +624,29 @@ void UiManager::drawDiagnostic(const I2CScanResult& scan, bool drawButtons) {
 
     std::snprintf(line, sizeof(line), "Disp.: %u ext / %u total", scan.externalCount, scan.totalCount);
     tft_.setTextColor(COL_ACCENT, COL_SURFACE);
+    tft_.drawString(line, panelX + 12, y, 2);
+    y += step;
+
+    if (touchStatus.available) {
+        if (touchStatus.errorCount > 0) {
+            std::snprintf(
+                line,
+                sizeof(line),
+                "Touch FT6336: OK (err: %lu)",
+                static_cast<unsigned long>(touchStatus.errorCount));
+            tft_.setTextColor(COL_WARN, COL_SURFACE);
+        } else {
+            std::snprintf(line, sizeof(line), "Touch FT6336: OK");
+            tft_.setTextColor(COL_OK, COL_SURFACE);
+        }
+    } else {
+        std::snprintf(
+            line,
+            sizeof(line),
+            "Touch FT6336: OFF (err: %lu)",
+            static_cast<unsigned long>(touchStatus.errorCount));
+        tft_.setTextColor(COL_ERR, COL_SURFACE);
+    }
     tft_.drawString(line, panelX + 12, y, 2);
 
     if (drawButtons) {

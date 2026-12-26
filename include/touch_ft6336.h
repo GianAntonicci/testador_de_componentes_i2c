@@ -8,15 +8,25 @@ struct TouchPoint {
     bool pressed = false;
 };
 
+struct TouchStatus {
+    bool available = false;
+    uint32_t errorCount = 0;
+};
+
 class TouchFT6336 {
 public:
     bool begin();
     bool pollTap(uint32_t nowMs, TouchPoint& out);
     bool isAvailable() const;
+    uint32_t errorCount() const;
+    TouchStatus status() const;
 
 private:
     static constexpr int32_t POLL_INTERVAL_MS = 30;
     static constexpr int32_t TAP_DEBOUNCE_MS = 220;
+    static constexpr uint8_t MAX_CONSECUTIVE_ERRORS = 5;
+
+    void recordReadError();
 
     bool available_ = false;
     bool wasPressed_ = false;
@@ -24,4 +34,6 @@ private:
     bool hasTapped_ = false;
     uint32_t lastPollMs_ = 0;
     uint32_t lastTapMs_ = 0;
+    uint8_t consecutiveErrors_ = 0;
+    uint32_t totalErrors_ = 0;
 };

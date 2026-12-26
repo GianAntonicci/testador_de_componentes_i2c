@@ -7,6 +7,7 @@
 
 #include "i2c_bus.h"
 #include "log_buffer.h"
+#include "touch_ft6336.h"
 
 enum class ScreenId : uint8_t {
     HOME,
@@ -56,7 +57,8 @@ public:
         const I2CScanResult& scan,
         const LogBuffer& log,
         const TestCardInfo* cards,
-        size_t cardCount);
+        size_t cardCount,
+        const TouchStatus& touchStatus);
 
     UiAction hitTest(int16_t x, int16_t y) const;
     void scrollLog(int8_t delta, size_t totalEntries);
@@ -80,11 +82,16 @@ private:
     void drawHeader(BusHealth health, bool drawChrome);
     void drawStatusBadge(BusHealth health);
 
-    void drawHome(const I2CScanResult& scan, size_t logCount, const TestCardInfo* cards, size_t cardCount);
+    void drawHome(
+        const I2CScanResult& scan,
+        size_t logCount,
+        const TestCardInfo* cards,
+        size_t cardCount,
+        const TouchStatus& touchStatus);
     void drawScanner(const I2CScanResult& scan, bool drawButtons);
     void drawTests(const TestCardInfo* cards, size_t cardCount, bool drawButtons);
     void drawLog(const LogBuffer& log, bool drawButtons);
-    void drawDiagnostic(const I2CScanResult& scan, bool drawButtons);
+    void drawDiagnostic(const I2CScanResult& scan, const TouchStatus& touchStatus, bool drawButtons);
 
     static uint32_t hashCards(const TestCardInfo* cards, size_t cardCount);
 
@@ -107,4 +114,6 @@ private:
     uint32_t lastLogRev_ = 0xFFFFFFFFUL;
     size_t lastCardCount_ = 0xFFFF;
     uint32_t lastCardsHash_ = 0;
+    bool lastTouchAvailable_ = true;
+    uint32_t lastTouchErrors_ = 0xFFFFFFFFUL;
 };

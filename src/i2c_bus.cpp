@@ -118,24 +118,37 @@ const I2CScanResult& I2CBus::scan() {
     return lastResult_;
 }
 
-bool I2CBus::readReg(uint8_t addr, uint8_t reg, uint8_t& outVal) {
-    if (!wireInitialized_) {
+bool I2CBus::readRegs(uint8_t addr, uint8_t reg, uint8_t* buf, size_t len) {
+    if (!wireInitialized_ || buf == nullptr || len == 0 || len > 32) {
         return false;
     }
 
+    // Use STOP+START instead of repeated start to avoid glitches on shared ESP32-S3 bus.
     Wire.beginTransmission(addr);
     Wire.write(reg);
-    if (Wire.endTransmission(false) != I2C_ERR_OK) {
+    if (Wire.endTransmission(true) != I2C_ERR_OK) {
         return false;
     }
 
-    const uint8_t received = Wire.requestFrom(addr, static_cast<uint8_t>(1));
-    if (received != 1 || !Wire.available()) {
+    const uint8_t received = Wire.requestFrom(addr, static_cast<uint8_t>(len));
+    if (received != len) {
+        while (Wire.available()) {
+            Wire.read();
+        }
         return false;
     }
 
-    outVal = static_cast<uint8_t>(Wire.read());
+    for (size_t i = 0; i < len; ++i) {
+        if (!Wire.available()) {
+            return false;
+        }
+        buf[i] = static_cast<uint8_t>(Wire.read());
+    }
     return true;
+}
+
+bool I2CBus::readReg(uint8_t addr, uint8_t reg, uint8_t& outVal) {
+    return readRegs(addr, reg, &outVal, 1);
 }
 
 bool I2CBus::ping(uint8_t addr, uint8_t* outErr) {

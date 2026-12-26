@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 enum class BusHealth : uint8_t {
@@ -39,6 +40,7 @@ public:
     const I2CScanResult& scan();
 
     bool readReg(uint8_t addr, uint8_t reg, uint8_t& outVal);
+    bool readRegs(uint8_t addr, uint8_t reg, uint8_t* buf, size_t len);
     bool ping(uint8_t addr, uint8_t* outErr = nullptr);
 
     const I2CScanResult& lastResult() const;
