@@ -67,7 +67,7 @@ void tryRecoverTouch(uint32_t nowMs, const I2CScanResult& scan) {
         hasAttemptedTouchRecovery = false;
         return;
     }
-    if (isBusShorted(scan.health)) {
+    if (touch.hasAddressConflict() || isBusShorted(scan.health)) {
         return;
     }
     if (hasAttemptedTouchRecovery &&
@@ -78,6 +78,8 @@ void tryRecoverTouch(uint32_t nowMs, const I2CScanResult& scan) {
     lastTouchRecoveryMs = nowMs;
     if (touch.begin()) {
         logBuffer.add(LogLevel::OK, "Touch FT6336 recuperado (0x%02X)", TOUCH_I2C_ADDR);
+    } else if (touch.hasAddressConflict()) {
+        logBuffer.add(LogLevel::ERR, "Conflito 0x%02X: modulo externo trava touch", TOUCH_I2C_ADDR);
     } else if (hasDeviceAt(scan, TOUCH_I2C_ADDR)) {
         logBuffer.add(LogLevel::WARN, "Touch FT6336 falhou na recuperacao");
     }
@@ -200,6 +202,8 @@ void handleUiAction(UiAction action, uint32_t nowMs) {
                 lastTouchRecoveryMs = nowMs;
                 if (touch.begin()) {
                     logBuffer.add(LogLevel::OK, "Touch FT6336 OK (0x%02X)", TOUCH_I2C_ADDR);
+                } else if (touch.hasAddressConflict()) {
+                    logBuffer.add(LogLevel::ERR, "Conflito 0x%02X: modulo externo trava touch", TOUCH_I2C_ADDR);
                 } else {
                     logBuffer.add(LogLevel::WARN, "Touch FT6336 nao detectado");
                 }
@@ -244,6 +248,8 @@ void setup() {
     if (!isBusShorted(bootHealth)) {
         if (touch.begin()) {
             logBuffer.add(LogLevel::OK, "Touch FT6336 OK (0x%02X)", TOUCH_I2C_ADDR);
+        } else if (touch.hasAddressConflict()) {
+            logBuffer.add(LogLevel::ERR, "Conflito 0x%02X: modulo externo trava touch", TOUCH_I2C_ADDR);
         } else {
             logBuffer.add(LogLevel::WARN, "Touch FT6336 nao detectado");
         }

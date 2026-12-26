@@ -173,6 +173,7 @@ void UiManager::renderIfNeeded(
     const bool cardsChanged = (cardCount != lastCardCount_) || (cardsHash != lastCardsHash_);
     const bool touchChanged =
         (touchStatus.available != lastTouchAvailable_) ||
+        (touchStatus.addressConflict != lastTouchConflict_) ||
         (touchStatus.errorCount != lastTouchErrors_);
 
     const bool testsLayoutChanged =
@@ -250,6 +251,7 @@ void UiManager::renderIfNeeded(
     lastCardCount_ = cardCount;
     lastCardsHash_ = cardsHash;
     lastTouchAvailable_ = touchStatus.available;
+    lastTouchConflict_ = touchStatus.addressConflict;
     lastTouchErrors_ = touchStatus.errorCount;
     dirty_ = false;
     fullRedraw_ = false;
@@ -399,7 +401,10 @@ void UiManager::drawHome(
 
     char subDiag[28];
     uint16_t subDiagColor = COL_MUTED;
-    if (!touchStatus.available) {
+    if (touchStatus.addressConflict) {
+        std::snprintf(subDiag, sizeof(subDiag), "CONFLITO 0x%02X", TOUCH_I2C_ADDR);
+        subDiagColor = COL_ERR;
+    } else if (!touchStatus.available) {
         std::snprintf(
             subDiag,
             sizeof(subDiag),
@@ -669,7 +674,10 @@ void UiManager::drawDiagnostic(
     tft_.drawString(line, panelX + 12, y, 2);
     y += step;
 
-    if (touchStatus.available) {
+    if (touchStatus.addressConflict) {
+        std::snprintf(line, sizeof(line), "Touch: CONFLITO 0x%02X (AHT?)", TOUCH_I2C_ADDR);
+        tft_.setTextColor(COL_ERR, COL_SURFACE);
+    } else if (touchStatus.available) {
         if (touchStatus.errorCount > 0) {
             std::snprintf(
                 line,

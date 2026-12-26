@@ -121,5 +121,6 @@ private:
     size_t lastCardCount_ = 0xFFFF;
     uint32_t lastCardsHash_ = 0;
     bool lastTouchAvailable_ = true;
+    bool lastTouchConflict_ = false;
     uint32_t lastTouchErrors_ = 0xFFFFFFFFUL;
 };

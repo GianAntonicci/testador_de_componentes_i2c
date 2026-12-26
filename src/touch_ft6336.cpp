@@ -26,6 +26,7 @@ int16_t clampCoord(int16_t value, uint16_t limit) {
 
 bool TouchFT6336::begin() {
     available_ = false;
+    addressConflict_ = false;
     wasPressed_ = false;
     hasPolled_ = false;
     hasTapped_ = false;
@@ -37,6 +38,16 @@ bool TouchFT6336::begin() {
     pinMode(PIN_TOUCH_RST, OUTPUT);
     digitalWrite(PIN_TOUCH_RST, LOW);
     delay(RESET_LOW_MS);
+
+    // While FT6336 is held in reset, 0x38 must not ACK.
+    // An ACK here indicates an external I2C device (e.g. AHT10/AHT20) colliding on 0x38.
+    Wire.beginTransmission(TOUCH_I2C_ADDR);
+    if (Wire.endTransmission(true) == 0) {
+        addressConflict_ = true;
+        digitalWrite(PIN_TOUCH_RST, HIGH);
+        return false;
+    }
+
     digitalWrite(PIN_TOUCH_RST, HIGH);
 
     const uint32_t startMs = millis();
@@ -58,12 +69,16 @@ bool TouchFT6336::isAvailable() const {
     return available_;
 }
 
+bool TouchFT6336::hasAddressConflict() const {
+    return addressConflict_;
+}
+
 uint32_t TouchFT6336::errorCount() const {
     return totalErrors_;
 }
 
 TouchStatus TouchFT6336::status() const {
-    return TouchStatus{available_, totalErrors_};
+    return TouchStatus{available_, addressConflict_, totalErrors_};
 }
 
 void TouchFT6336::recordReadError() {

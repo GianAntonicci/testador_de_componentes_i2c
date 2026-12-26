@@ -10,6 +10,7 @@ struct TouchPoint {
 
 struct TouchStatus {
     bool available = false;
+    bool addressConflict = false;
     uint32_t errorCount = 0;
 };
 
@@ -18,6 +19,7 @@ public:
     bool begin();
     bool pollTap(uint32_t nowMs, TouchPoint& out);
     bool isAvailable() const;
+    bool hasAddressConflict() const;
     uint32_t errorCount() const;
     TouchStatus status() const;
 
@@ -29,6 +31,7 @@ private:
     void recordReadError();
 
     bool available_ = false;
+    bool addressConflict_ = false;
     bool wasPressed_ = false;
     bool hasPolled_ = false;
     bool hasTapped_ = false;
